@@ -1,0 +1,22 @@
+# go
+bin/
+vendor/
+*.test
+*.out
+cover.out
+cover.html
+
+# editors
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# secrets / local
+.env
+.env.local
+kubeconfig
+*.kubeconfig
+
+# kubebuilder
+testbin/
