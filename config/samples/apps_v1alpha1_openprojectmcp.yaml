@@ -1,0 +1,9 @@
+apiVersion: apps.csye7125.cloud/v1alpha1
+kind: OpenProjectMCP
+metadata:
+  labels:
+    app.kubernetes.io/name: openproject-mcp-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: openprojectmcp-sample
+spec:
+  # TODO(user): Add fields here
