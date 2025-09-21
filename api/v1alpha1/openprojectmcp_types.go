@@ -17,41 +17,56 @@ limitations under the License.
 package v1alpha1
 
 import (
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
-// NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
-
 // OpenProjectMCPSpec defines the desired state of OpenProjectMCP
 type OpenProjectMCPSpec struct {
-	// INSERT ADDITIONAL SPEC FIELDS - desired state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-	// The following markers will use OpenAPI v3 schema to validate the value
-	// More info: https://book.kubebuilder.io/reference/markers/crd-validation.html
-
-	// foo is an example field of OpenProjectMCP. Edit openprojectmcp_types.go to remove/update
+	// Replicas is the number of MCP server pods to run.
+	// +kubebuilder:default=1
+	// +kubebuilder:validation:Minimum=0
 	// +optional
-	Foo *string `json:"foo,omitempty"`
+	Replicas int32 `json:"replicas,omitempty"`
+
+	// Image is the full container image reference (repo:tag) for the MCP server.
+	// +kubebuilder:validation:MinLength=1
+	// +required
+	Image string `json:"image"`
+
+	// OpenProjectURL is the base URL of the OpenProject instance the MCP server talks to.
+	// +kubebuilder:validation:MinLength=1
+	// +required
+	OpenProjectURL string `json:"openProjectURL"`
+
+	// OpenProjectAPIKeySecretRef points at a Secret in the same namespace
+	// containing a key "api-key" with the OpenProject API token.
+	// +required
+	OpenProjectAPIKeySecretRef corev1.LocalObjectReference `json:"openProjectAPIKeySecretRef"`
+
+	// KafkaBootstrap is the bootstrap servers string for the Kafka cluster the
+	// MCP server publishes webhook events to. Optional - if empty the server
+	// runs without the Kafka producer.
+	// +optional
+	KafkaBootstrap string `json:"kafkaBootstrap,omitempty"`
 }
 
 // OpenProjectMCPStatus defines the observed state of OpenProjectMCP.
 type OpenProjectMCPStatus struct {
-	// INSERT ADDITIONAL STATUS FIELD - define observed state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
+	// Phase is a high-level summary of the resource state.
+	// Possible values: Pending, Ready, Failed.
+	// +optional
+	Phase string `json:"phase,omitempty"`
 
-	// For Kubernetes API conventions, see:
-	// https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#typical-status-properties
+	// AvailableReplicas is the number of pods reported ready by the underlying Deployment.
+	// +optional
+	AvailableReplicas int32 `json:"availableReplicas,omitempty"`
 
-	// conditions represent the current state of the OpenProjectMCP resource.
-	// Each condition has a unique type and reflects the status of a specific aspect of the resource.
-	//
-	// Standard condition types include:
-	// - "Available": the resource is fully functional
-	// - "Progressing": the resource is being created or updated
-	// - "Degraded": the resource failed to reach or maintain its desired state
-	//
-	// The status of each condition is one of True, False, or Unknown.
+	// ObservedGeneration is the .metadata.generation last reconciled by the controller.
+	// +optional
+	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+
+	// Conditions represent the current state of the OpenProjectMCP resource.
 	// +listType=map
 	// +listMapKey=type
 	// +optional
@@ -60,6 +75,12 @@ type OpenProjectMCPStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
+// +kubebuilder:resource:shortName=opmcp,categories={apps}
+// +kubebuilder:printcolumn:name="Phase",type=string,JSONPath=`.status.phase`
+// +kubebuilder:printcolumn:name="Replicas",type=integer,JSONPath=`.spec.replicas`
+// +kubebuilder:printcolumn:name="Available",type=integer,JSONPath=`.status.availableReplicas`
+// +kubebuilder:printcolumn:name="Image",type=string,JSONPath=`.spec.image`,priority=1
+// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 
 // OpenProjectMCP is the Schema for the openprojectmcps API
 type OpenProjectMCP struct {
