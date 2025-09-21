@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -37,19 +38,28 @@ type OpenProjectMCPReconciler struct {
 // +kubebuilder:rbac:groups=apps.csye7125.cloud,resources=openprojectmcps/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=apps.csye7125.cloud,resources=openprojectmcps/finalizers,verbs=update
 
-// Reconcile is part of the main kubernetes reconciliation loop which aims to
-// move the current state of the cluster closer to the desired state.
-// TODO(user): Modify the Reconcile function to compare the state specified by
-// the OpenProjectMCP object against the actual cluster state, and then
-// perform operations to make the cluster state reflect the state specified by
-// the user.
-//
-// For more details, check Reconcile and its Result here:
-// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.23.3/pkg/reconcile
+// Reconcile drives the OpenProjectMCP custom resource toward its desired state.
+// First pass: just fetch the CR and log. Real Deployment/Service/SA work
+// comes in follow-up commits.
 func (r *OpenProjectMCPReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	_ = logf.FromContext(ctx)
+	log := logf.FromContext(ctx).WithValues("openprojectmcp", req.NamespacedName)
 
-	// TODO(user): your logic here
+	var cr appsv1alpha1.OpenProjectMCP
+	if err := r.Get(ctx, req.NamespacedName, &cr); err != nil {
+		if apierrors.IsNotFound(err) {
+			log.Info("resource not found, probably deleted - nothing to do")
+			return ctrl.Result{}, nil
+		}
+		log.Error(err, "failed to fetch OpenProjectMCP")
+		return ctrl.Result{}, err
+	}
+
+	log.Info("reconciling",
+		"replicas", cr.Spec.Replicas,
+		"image", cr.Spec.Image,
+		"openProjectURL", cr.Spec.OpenProjectURL,
+		"kafkaBootstrap", cr.Spec.KafkaBootstrap,
+	)
 
 	return ctrl.Result{}, nil
 }
