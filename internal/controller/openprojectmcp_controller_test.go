@@ -159,5 +159,194 @@ func reconcileN(t *testing.T, r *OpenProjectMCPReconciler, c client.Client, key 
 	}
 }
 
+func TestReconcile_SpecChangeUpdatesDeployment(t *testing.T) {
+	ctx := context.Background()
+	scheme := newTestScheme(t)
+
+	cr := newCR("inst-b", "default")
+	secret := newAPIKeySecret("op-api-key", "default")
+
+	c := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(cr, secret).
+		WithStatusSubresource(cr).
+		Build()
+
+	r := &OpenProjectMCPReconciler{Client: c, Scheme: scheme}
+	key := types.NamespacedName{Name: cr.Name, Namespace: cr.Namespace}
+
+	// First reconcile: initial create.
+	reconcileN(t, r, c, key, 1)
+
+	// Mutate the CR: bump replicas + change image.
+	live := &appsv1alpha1.OpenProjectMCP{}
+	if err := c.Get(ctx, key, live); err != nil {
+		t.Fatalf("get CR: %v", err)
+	}
+	live.Spec.Replicas = 5
+	live.Spec.Image = "gsst3ja/openproject-mcp:v0.2.0"
+	if err := c.Update(ctx, live); err != nil {
+		t.Fatalf("update CR: %v", err)
+	}
+
+	// Second reconcile: should propagate spec changes to the Deployment.
+	reconcileN(t, r, c, key, 1)
+
+	dep := &appsv1.Deployment{}
+	if err := c.Get(ctx, key, dep); err != nil {
+		t.Fatalf("get Deployment: %v", err)
+	}
+	if *dep.Spec.Replicas != 5 {
+		t.Errorf("replicas = %d, want 5 after update", *dep.Spec.Replicas)
+	}
+	if dep.Spec.Template.Spec.Containers[0].Image != "gsst3ja/openproject-mcp:v0.2.0" {
+		t.Errorf("image not updated: got %q", dep.Spec.Template.Spec.Containers[0].Image)
+	}
+}
+
+func TestReconcile_DeletedCRIsNoOp(t *testing.T) {
+	ctx := context.Background()
+	scheme := newTestScheme(t)
+
+	// No CR present in the fake client. Reconcile should treat NotFound as
+	// "already deleted, garbage collector handles children" and return nil.
+	c := fake.NewClientBuilder().WithScheme(scheme).Build()
+	r := &OpenProjectMCPReconciler{Client: c, Scheme: scheme}
+
+	_, err := r.Reconcile(ctx, reconcile.Request{
+		NamespacedName: types.NamespacedName{Name: "missing", Namespace: "default"},
+	})
+	if err != nil {
+		t.Fatalf("reconcile of deleted CR returned error: %v", err)
+	}
+}
+
+func TestReconcile_MissingSecretMarksFailed(t *testing.T) {
+	ctx := context.Background()
+	scheme := newTestScheme(t)
+
+	cr := newCR("inst-c", "default")
+	// Deliberately do NOT create the API-key Secret.
+
+	c := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(cr).
+		WithStatusSubresource(cr).
+		Build()
+
+	r := &OpenProjectMCPReconciler{Client: c, Scheme: scheme}
+	_, err := r.Reconcile(ctx, reconcile.Request{
+		NamespacedName: types.NamespacedName{Name: cr.Name, Namespace: cr.Namespace},
+	})
+	if err == nil {
+		t.Fatal("expected error when api key secret missing, got nil")
+	}
+
+	// No Deployment should have been created.
+	dep := &appsv1.Deployment{}
+	gerr := c.Get(ctx, types.NamespacedName{Name: cr.Name, Namespace: cr.Namespace}, dep)
+	if !apierrors.IsNotFound(gerr) {
+		t.Errorf("expected Deployment to be absent, got err=%v dep=%+v", gerr, dep)
+	}
+
+	// CR phase should be Failed.
+	got := &appsv1alpha1.OpenProjectMCP{}
+	if gerr := c.Get(ctx, types.NamespacedName{Name: cr.Name, Namespace: cr.Namespace}, got); gerr != nil {
+		t.Fatalf("get CR: %v", gerr)
+	}
+	if got.Status.Phase != PhaseFailed {
+		t.Errorf("status.phase = %q, want %q", got.Status.Phase, PhaseFailed)
+	}
+}
+
+func TestReconcile_ReadyPhaseWhenAvailable(t *testing.T) {
+	ctx := context.Background()
+	scheme := newTestScheme(t)
+
+	cr := newCR("inst-d", "default")
+	cr.Spec.Replicas = 1
+	secret := newAPIKeySecret("op-api-key", "default")
+
+	c := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(cr, secret).
+		WithStatusSubresource(cr).
+		Build()
+
+	r := &OpenProjectMCPReconciler{Client: c, Scheme: scheme}
+	key := types.NamespacedName{Name: cr.Name, Namespace: cr.Namespace}
+
+	// First reconcile creates the Deployment with 0 available replicas.
+	reconcileN(t, r, c, key, 1)
+
+	// Simulate the Deployment becoming available - a real cluster's deployment
+	// controller would do this, but the fake client doesn't ship one.
+	dep := &appsv1.Deployment{}
+	if err := c.Get(ctx, key, dep); err != nil {
+		t.Fatalf("get Deployment: %v", err)
+	}
+	dep.Status.AvailableReplicas = 1
+	dep.Status.ReadyReplicas = 1
+	dep.Status.Replicas = 1
+	if err := c.Status().Update(ctx, dep); err != nil {
+		t.Fatalf("update Deployment status: %v", err)
+	}
+
+	// Second reconcile picks up the updated Deployment status and flips
+	// the CR phase to Ready.
+	reconcileN(t, r, c, key, 1)
+
+	got := &appsv1alpha1.OpenProjectMCP{}
+	if err := c.Get(ctx, key, got); err != nil {
+		t.Fatalf("get CR: %v", err)
+	}
+	if got.Status.Phase != PhaseReady {
+		t.Errorf("status.phase = %q, want %q", got.Status.Phase, PhaseReady)
+	}
+	if got.Status.AvailableReplicas != 1 {
+		t.Errorf("status.availableReplicas = %d, want 1", got.Status.AvailableReplicas)
+	}
+
+	// Available condition should be True with the right reason.
+	var availableTrue bool
+	for _, cond := range got.Status.Conditions {
+		if cond.Type == ConditionAvailable && cond.Status == metav1.ConditionTrue {
+			availableTrue = true
+		}
+	}
+	if !availableTrue {
+		t.Errorf("expected Available=True condition, got %+v", got.Status.Conditions)
+	}
+}
+
+func TestReconcile_IdempotentReapply(t *testing.T) {
+	ctx := context.Background()
+	scheme := newTestScheme(t)
+
+	cr := newCR("inst-e", "default")
+	secret := newAPIKeySecret("op-api-key", "default")
+
+	c := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(cr, secret).
+		WithStatusSubresource(cr).
+		Build()
+
+	r := &OpenProjectMCPReconciler{Client: c, Scheme: scheme}
+	key := types.NamespacedName{Name: cr.Name, Namespace: cr.Namespace}
+
+	// Three reconcile passes against an unchanged CR. None should error and
+	// only one Deployment should exist after the dust settles.
+	reconcileN(t, r, c, key, 3)
+
+	depList := &appsv1.DeploymentList{}
+	if err := c.List(ctx, depList, client.InNamespace(cr.Namespace)); err != nil {
+		t.Fatalf("list deployments: %v", err)
+	}
+	if len(depList.Items) != 1 {
+		t.Errorf("expected exactly 1 Deployment after repeated reconcile, got %d", len(depList.Items))
+	}
+}
+
 // guard against the "errors" import being flagged unused if assertions on apierrors disappear.
 var _ = apierrors.IsNotFound
