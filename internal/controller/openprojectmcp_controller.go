@@ -75,6 +75,12 @@ func (r *OpenProjectMCPReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		return ctrl.Result{}, err
 	}
 
+	// Validate that the referenced API key secret exists before we spin
+	// pods that would crashloop without it.
+	if err := r.checkAPIKeySecret(ctx, &cr); err != nil {
+		return r.fail(ctx, &cr, fmt.Errorf("api key secret: %w", err))
+	}
+
 	if err := r.ensureServiceAccount(ctx, &cr); err != nil {
 		return r.fail(ctx, &cr, fmt.Errorf("ensure ServiceAccount: %w", err))
 	}
@@ -149,6 +155,28 @@ func (r *OpenProjectMCPReconciler) fail(ctx context.Context, cr *appsv1alpha1.Op
 		log.Error(updErr, "failed to update status after reconcile error")
 	}
 	return ctrl.Result{}, cause
+}
+
+// checkAPIKeySecret verifies the Secret referenced by Spec.OpenProjectAPIKeySecretRef
+// exists in the CR's namespace and contains the expected api-key field.
+func (r *OpenProjectMCPReconciler) checkAPIKeySecret(ctx context.Context, cr *appsv1alpha1.OpenProjectMCP) error {
+	name := cr.Spec.OpenProjectAPIKeySecretRef.Name
+	if name == "" {
+		return fmt.Errorf("spec.openProjectAPIKeySecretRef.name is empty")
+	}
+
+	secret := &corev1.Secret{}
+	err := r.Get(ctx, types.NamespacedName{Name: name, Namespace: cr.Namespace}, secret)
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			return fmt.Errorf("secret %q not found in namespace %q", name, cr.Namespace)
+		}
+		return err
+	}
+	if _, ok := secret.Data[apiKeySecretField]; !ok {
+		return fmt.Errorf("secret %q missing required key %q", name, apiKeySecretField)
+	}
+	return nil
 }
 
 func (r *OpenProjectMCPReconciler) ensureServiceAccount(ctx context.Context, cr *appsv1alpha1.OpenProjectMCP) error {
