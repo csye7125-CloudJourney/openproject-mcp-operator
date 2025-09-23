@@ -18,10 +18,13 @@ package controller
 
 import (
 	"context"
+	"fmt"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -30,6 +33,18 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	appsv1alpha1 "github.com/t3ja/openproject-mcp-operator/api/v1alpha1"
+)
+
+// Phase constants describe the high-level state of an OpenProjectMCP CR.
+const (
+	PhasePending = "Pending"
+	PhaseReady   = "Ready"
+	PhaseFailed  = "Failed"
+
+	// ConditionAvailable signals that the Deployment is fully rolled out.
+	ConditionAvailable = "Available"
+	// ConditionProgressing signals that work is in flight.
+	ConditionProgressing = "Progressing"
 )
 
 // OpenProjectMCPReconciler reconciles a OpenProjectMCP object
@@ -61,20 +76,79 @@ func (r *OpenProjectMCPReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 	}
 
 	if err := r.ensureServiceAccount(ctx, &cr); err != nil {
-		log.Error(err, "ensure ServiceAccount")
-		return ctrl.Result{}, err
+		return r.fail(ctx, &cr, fmt.Errorf("ensure ServiceAccount: %w", err))
 	}
 	if err := r.ensureService(ctx, &cr); err != nil {
-		log.Error(err, "ensure Service")
-		return ctrl.Result{}, err
+		return r.fail(ctx, &cr, fmt.Errorf("ensure Service: %w", err))
 	}
-	if err := r.ensureDeployment(ctx, &cr); err != nil {
-		log.Error(err, "ensure Deployment")
+	dep, err := r.ensureDeployment(ctx, &cr)
+	if err != nil {
+		return r.fail(ctx, &cr, fmt.Errorf("ensure Deployment: %w", err))
+	}
+
+	// Status. Mark Ready if the Deployment has reached desired replicas,
+	// otherwise Pending while the rollout is in progress.
+	cr.Status.ObservedGeneration = cr.Generation
+	cr.Status.AvailableReplicas = dep.Status.AvailableReplicas
+
+	if dep.Status.AvailableReplicas >= desiredReplicas(&cr) && dep.Status.AvailableReplicas > 0 {
+		cr.Status.Phase = PhaseReady
+		meta.SetStatusCondition(&cr.Status.Conditions, metav1.Condition{
+			Type:    ConditionAvailable,
+			Status:  metav1.ConditionTrue,
+			Reason:  "DeploymentAvailable",
+			Message: fmt.Sprintf("%d/%d replicas ready", dep.Status.AvailableReplicas, desiredReplicas(&cr)),
+		})
+		meta.SetStatusCondition(&cr.Status.Conditions, metav1.Condition{
+			Type:    ConditionProgressing,
+			Status:  metav1.ConditionFalse,
+			Reason:  "RolloutComplete",
+			Message: "rollout complete",
+		})
+	} else {
+		cr.Status.Phase = PhasePending
+		meta.SetStatusCondition(&cr.Status.Conditions, metav1.Condition{
+			Type:    ConditionAvailable,
+			Status:  metav1.ConditionFalse,
+			Reason:  "DeploymentNotReady",
+			Message: fmt.Sprintf("%d/%d replicas ready", dep.Status.AvailableReplicas, desiredReplicas(&cr)),
+		})
+		meta.SetStatusCondition(&cr.Status.Conditions, metav1.Condition{
+			Type:    ConditionProgressing,
+			Status:  metav1.ConditionTrue,
+			Reason:  "RolloutInProgress",
+			Message: "waiting for Deployment to become available",
+		})
+	}
+
+	if err := r.Status().Update(ctx, &cr); err != nil {
+		log.Error(err, "failed to update status")
 		return ctrl.Result{}, err
 	}
 
-	log.Info("reconciled", "replicas", desiredReplicas(&cr), "image", cr.Spec.Image)
+	log.Info("reconciled", "phase", cr.Status.Phase, "available", cr.Status.AvailableReplicas)
 	return ctrl.Result{}, nil
+}
+
+// fail flips the CR into PhaseFailed, records the error on the Available
+// condition, and returns the error so controller-runtime requeues with backoff.
+func (r *OpenProjectMCPReconciler) fail(ctx context.Context, cr *appsv1alpha1.OpenProjectMCP, cause error) (ctrl.Result, error) {
+	log := logf.FromContext(ctx)
+	log.Error(cause, "reconcile failed")
+
+	cr.Status.Phase = PhaseFailed
+	cr.Status.ObservedGeneration = cr.Generation
+	meta.SetStatusCondition(&cr.Status.Conditions, metav1.Condition{
+		Type:    ConditionAvailable,
+		Status:  metav1.ConditionFalse,
+		Reason:  "ReconcileError",
+		Message: cause.Error(),
+	})
+
+	if updErr := r.Status().Update(ctx, cr); updErr != nil {
+		log.Error(updErr, "failed to update status after reconcile error")
+	}
+	return ctrl.Result{}, cause
 }
 
 func (r *OpenProjectMCPReconciler) ensureServiceAccount(ctx context.Context, cr *appsv1alpha1.OpenProjectMCP) error {
@@ -105,18 +179,24 @@ func (r *OpenProjectMCPReconciler) ensureService(ctx context.Context, cr *appsv1
 	return err
 }
 
-func (r *OpenProjectMCPReconciler) ensureDeployment(ctx context.Context, cr *appsv1alpha1.OpenProjectMCP) error {
+func (r *OpenProjectMCPReconciler) ensureDeployment(ctx context.Context, cr *appsv1alpha1.OpenProjectMCP) (*appsv1.Deployment, error) {
 	dep := buildDeployment(cr)
 	if err := controllerutil.SetControllerReference(cr, dep, r.Scheme); err != nil {
-		return err
+		return nil, err
 	}
 
 	existing := &appsv1.Deployment{}
 	err := r.Get(ctx, types.NamespacedName{Name: dep.Name, Namespace: dep.Namespace}, existing)
 	if apierrors.IsNotFound(err) {
-		return r.Create(ctx, dep)
+		if cerr := r.Create(ctx, dep); cerr != nil {
+			return nil, cerr
+		}
+		return dep, nil
 	}
-	return err
+	if err != nil {
+		return nil, err
+	}
+	return existing, nil
 }
 
 // SetupWithManager sets up the controller with the Manager.
