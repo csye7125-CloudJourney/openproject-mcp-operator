@@ -152,51 +152,64 @@ func (r *OpenProjectMCPReconciler) fail(ctx context.Context, cr *appsv1alpha1.Op
 }
 
 func (r *OpenProjectMCPReconciler) ensureServiceAccount(ctx context.Context, cr *appsv1alpha1.OpenProjectMCP) error {
-	sa := buildServiceAccount(cr)
-	if err := controllerutil.SetControllerReference(cr, sa, r.Scheme); err != nil {
-		return err
-	}
+	desired := buildServiceAccount(cr)
+	sa := &corev1.ServiceAccount{}
+	sa.Name = desired.Name
+	sa.Namespace = desired.Namespace
 
-	existing := &corev1.ServiceAccount{}
-	err := r.Get(ctx, types.NamespacedName{Name: sa.Name, Namespace: sa.Namespace}, existing)
-	if apierrors.IsNotFound(err) {
-		return r.Create(ctx, sa)
-	}
+	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, sa, func() error {
+		sa.Labels = desired.Labels
+		return controllerutil.SetControllerReference(cr, sa, r.Scheme)
+	})
 	return err
 }
 
 func (r *OpenProjectMCPReconciler) ensureService(ctx context.Context, cr *appsv1alpha1.OpenProjectMCP) error {
-	svc := buildService(cr)
-	if err := controllerutil.SetControllerReference(cr, svc, r.Scheme); err != nil {
-		return err
-	}
+	desired := buildService(cr)
+	svc := &corev1.Service{}
+	svc.Name = desired.Name
+	svc.Namespace = desired.Namespace
 
-	existing := &corev1.Service{}
-	err := r.Get(ctx, types.NamespacedName{Name: svc.Name, Namespace: svc.Namespace}, existing)
-	if apierrors.IsNotFound(err) {
-		return r.Create(ctx, svc)
-	}
+	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, svc, func() error {
+		svc.Labels = desired.Labels
+		// Preserve ClusterIP across updates (immutable field).
+		clusterIP := svc.Spec.ClusterIP
+		svc.Spec.Selector = desired.Spec.Selector
+		svc.Spec.Type = desired.Spec.Type
+		svc.Spec.Ports = desired.Spec.Ports
+		if clusterIP != "" {
+			svc.Spec.ClusterIP = clusterIP
+		}
+		return controllerutil.SetControllerReference(cr, svc, r.Scheme)
+	})
 	return err
 }
 
 func (r *OpenProjectMCPReconciler) ensureDeployment(ctx context.Context, cr *appsv1alpha1.OpenProjectMCP) (*appsv1.Deployment, error) {
-	dep := buildDeployment(cr)
-	if err := controllerutil.SetControllerReference(cr, dep, r.Scheme); err != nil {
-		return nil, err
-	}
+	desired := buildDeployment(cr)
+	dep := &appsv1.Deployment{}
+	dep.Name = desired.Name
+	dep.Namespace = desired.Namespace
 
-	existing := &appsv1.Deployment{}
-	err := r.Get(ctx, types.NamespacedName{Name: dep.Name, Namespace: dep.Namespace}, existing)
-	if apierrors.IsNotFound(err) {
-		if cerr := r.Create(ctx, dep); cerr != nil {
-			return nil, cerr
+	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, dep, func() error {
+		dep.Labels = desired.Labels
+		dep.Spec.Replicas = desired.Spec.Replicas
+		// The Deployment selector is immutable post-create, leave it alone if set.
+		if dep.Spec.Selector == nil {
+			dep.Spec.Selector = desired.Spec.Selector
 		}
-		return dep, nil
-	}
+		dep.Spec.Template = desired.Spec.Template
+		return controllerutil.SetControllerReference(cr, dep, r.Scheme)
+	})
 	if err != nil {
 		return nil, err
 	}
-	return existing, nil
+	// Re-fetch to get the latest .Status from the API server.
+	got := &appsv1.Deployment{}
+	if gerr := r.Get(ctx, types.NamespacedName{Name: dep.Name, Namespace: dep.Namespace}, got); gerr != nil {
+		return nil, gerr
+	}
+	return got, nil
 }
 
 // SetupWithManager sets up the controller with the Manager.
