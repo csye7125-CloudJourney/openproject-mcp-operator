@@ -1,9 +1,25 @@
 apiVersion: apps.csye7125.cloud/v1alpha1
 kind: OpenProjectMCP
 metadata:
+  name: openprojectmcp-sample
+  namespace: default
   labels:
     app.kubernetes.io/name: openproject-mcp-operator
     app.kubernetes.io/managed-by: kustomize
-  name: openprojectmcp-sample
 spec:
-  # TODO(user): Add fields here
+  replicas: 2
+  image: gsst3ja/openproject-mcp:0.1.0
+  openProjectURL: https://openproject.example.com
+  openProjectAPIKeySecretRef:
+    name: openproject-api-key
+  kafkaBootstrap: kafka.kafka.svc.cluster.local:9092
+---
+# Companion Secret. The operator looks for a key named "api-key".
+apiVersion: v1
+kind: Secret
+metadata:
+  name: openproject-api-key
+  namespace: default
+type: Opaque
+stringData:
+  api-key: replace-with-real-token
