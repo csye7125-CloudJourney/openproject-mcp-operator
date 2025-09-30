@@ -1,0 +1,20 @@
+apiVersion: v2
+name: openproject-mcp-operator
+description: |
+  Kubernetes operator that manages OpenProjectMCP custom resources -
+  one Deployment + Service + ServiceAccount per CR.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.25.0-0"
+keywords:
+  - operator
+  - openproject
+  - mcp
+  - csye7125
+home: https://github.com/t3ja/openproject-mcp-operator
+sources:
+  - https://github.com/t3ja/openproject-mcp-operator
+maintainers:
+  - name: t3ja
+    email: guduru.sr@northeastern.edu

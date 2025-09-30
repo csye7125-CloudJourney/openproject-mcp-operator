@@ -1,0 +1,68 @@
+# default values for openproject-mcp-operator
+replicaCount: 1
+
+image:
+  repository: gsst3ja/openproject-mcp-operator
+  pullPolicy: IfNotPresent
+  # If unset, falls back to .Chart.AppVersion
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Whether to install the CustomResourceDefinition. Set false when the CRD is
+# managed out-of-band (e.g. ArgoCD app-of-apps pattern with a separate CRD app).
+installCRDs: true
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+rbac:
+  create: true
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "8080"
+  prometheus.io/path: "/metrics"
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Manager command-line flags.
+manager:
+  leaderElect: true
+  metricsBindAddress: ":8080"
+  healthProbeBindAddress: ":8081"
+  # Pass extra args appended verbatim to the manager command.
+  extraArgs: []
+
+metrics:
+  service:
+    enabled: true
+    type: ClusterIP
+    port: 8080
