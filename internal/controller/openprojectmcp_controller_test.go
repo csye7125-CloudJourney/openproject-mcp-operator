@@ -25,7 +25,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	appsv1alpha1 "github.com/t3ja/openproject-mcp-operator/api/v1alpha1"
+	appsv1alpha1 "github.com/gssteja/openproject-mcp-operator/api/v1alpha1"
 )
 
 // newTestScheme returns a scheme registered with both core k8s types and the

@@ -17,7 +17,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
-	appsv1alpha1 "github.com/t3ja/openproject-mcp-operator/api/v1alpha1"
+	appsv1alpha1 "github.com/gssteja/openproject-mcp-operator/api/v1alpha1"
 )
 
 const (

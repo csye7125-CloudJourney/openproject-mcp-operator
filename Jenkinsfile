@@ -16,7 +16,7 @@ pipeline {
   }
 
   environment {
-    REPO     = 'gsst3ja/openproject-mcp-operator'
+    REPO     = 'gssgssteja/openproject-mcp-operator'
     DOCKERHUB = credentials('dockerhub-token')
   }
 
@@ -86,7 +86,7 @@ pipeline {
             --build-arg REVISION=${GIT_SHORT_SHA} \
             --label org.opencontainers.image.version=${VERSION} \
             --label org.opencontainers.image.revision=${GIT_SHORT_SHA} \
-            --label org.opencontainers.image.source=https://github.com/t3ja/openproject-mcp-operator \
+            --label org.opencontainers.image.source=https://github.com/gssteja/openproject-mcp-operator \
             -t ${REPO}:${VERSION} \
             -t ${REPO}:latest \
             --push .

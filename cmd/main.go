@@ -35,8 +35,8 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
-	appsv1alpha1 "github.com/t3ja/openproject-mcp-operator/api/v1alpha1"
-	"github.com/t3ja/openproject-mcp-operator/internal/controller"
+	appsv1alpha1 "github.com/gssteja/openproject-mcp-operator/api/v1alpha1"
+	"github.com/gssteja/openproject-mcp-operator/internal/controller"
 	// +kubebuilder:scaffold:imports
 )
 

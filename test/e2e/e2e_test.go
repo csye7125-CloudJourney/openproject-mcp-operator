@@ -30,7 +30,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/t3ja/openproject-mcp-operator/test/utils"
+	"github.com/gssteja/openproject-mcp-operator/test/utils"
 )
 
 // namespace where the project is deployed in
