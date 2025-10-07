@@ -44,9 +44,9 @@ func newTestScheme(t *testing.T) *runtime.Scheme {
 
 // newAPIKeySecret returns a Secret with the api-key field populated. Used to
 // satisfy the controller's secret precheck.
-func newAPIKeySecret(name, namespace string) *corev1.Secret {
+func newAPIKeySecret(namespace string) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+		ObjectMeta: metav1.ObjectMeta{Name: "op-api-key", Namespace: namespace},
 		Data: map[string][]byte{
 			apiKeySecretField: []byte("test-token-abc123"),
 		},
@@ -54,9 +54,9 @@ func newAPIKeySecret(name, namespace string) *corev1.Secret {
 }
 
 // newCR returns a fully-specified OpenProjectMCP test fixture.
-func newCR(name, namespace string) *appsv1alpha1.OpenProjectMCP {
+func newCR(name string) *appsv1alpha1.OpenProjectMCP {
 	return &appsv1alpha1.OpenProjectMCP{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, Generation: 1},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Generation: 1},
 		Spec: appsv1alpha1.OpenProjectMCPSpec{
 			Replicas:                   2,
 			Image:                      "gsst3ja/openproject-mcp:v0.1.0",
@@ -71,8 +71,8 @@ func TestReconcile_NewCRCreatesChildren(t *testing.T) {
 	ctx := context.Background()
 	scheme := newTestScheme(t)
 
-	cr := newCR("inst-a", "default")
-	secret := newAPIKeySecret("op-api-key", "default")
+	cr := newCR("inst-a")
+	secret := newAPIKeySecret("default")
 
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -150,9 +150,9 @@ func hasOwnerRef(refs []metav1.OwnerReference, name string) bool {
 
 // reconcileN runs the reconciler n times. Useful where one pass creates a child
 // resource and a second pass observes status changes.
-func reconcileN(t *testing.T, r *OpenProjectMCPReconciler, c client.Client, key types.NamespacedName, n int) {
+func reconcileN(t *testing.T, r *OpenProjectMCPReconciler, key types.NamespacedName, n int) {
 	t.Helper()
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if _, err := r.Reconcile(context.Background(), reconcile.Request{NamespacedName: key}); err != nil {
 			t.Fatalf("reconcile pass %d: %v", i, err)
 		}
@@ -163,8 +163,8 @@ func TestReconcile_SpecChangeUpdatesDeployment(t *testing.T) {
 	ctx := context.Background()
 	scheme := newTestScheme(t)
 
-	cr := newCR("inst-b", "default")
-	secret := newAPIKeySecret("op-api-key", "default")
+	cr := newCR("inst-b")
+	secret := newAPIKeySecret("default")
 
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -176,7 +176,7 @@ func TestReconcile_SpecChangeUpdatesDeployment(t *testing.T) {
 	key := types.NamespacedName{Name: cr.Name, Namespace: cr.Namespace}
 
 	// First reconcile: initial create.
-	reconcileN(t, r, c, key, 1)
+	reconcileN(t, r, key, 1)
 
 	// Mutate the CR: bump replicas + change image.
 	live := &appsv1alpha1.OpenProjectMCP{}
@@ -190,7 +190,7 @@ func TestReconcile_SpecChangeUpdatesDeployment(t *testing.T) {
 	}
 
 	// Second reconcile: should propagate spec changes to the Deployment.
-	reconcileN(t, r, c, key, 1)
+	reconcileN(t, r, key, 1)
 
 	dep := &appsv1.Deployment{}
 	if err := c.Get(ctx, key, dep); err != nil {
@@ -225,7 +225,7 @@ func TestReconcile_MissingSecretMarksFailed(t *testing.T) {
 	ctx := context.Background()
 	scheme := newTestScheme(t)
 
-	cr := newCR("inst-c", "default")
+	cr := newCR("inst-c")
 	// Deliberately do NOT create the API-key Secret.
 
 	c := fake.NewClientBuilder().
@@ -263,9 +263,9 @@ func TestReconcile_ReadyPhaseWhenAvailable(t *testing.T) {
 	ctx := context.Background()
 	scheme := newTestScheme(t)
 
-	cr := newCR("inst-d", "default")
+	cr := newCR("inst-d")
 	cr.Spec.Replicas = 1
-	secret := newAPIKeySecret("op-api-key", "default")
+	secret := newAPIKeySecret("default")
 
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -277,7 +277,7 @@ func TestReconcile_ReadyPhaseWhenAvailable(t *testing.T) {
 	key := types.NamespacedName{Name: cr.Name, Namespace: cr.Namespace}
 
 	// First reconcile creates the Deployment with 0 available replicas.
-	reconcileN(t, r, c, key, 1)
+	reconcileN(t, r, key, 1)
 
 	// Simulate the Deployment becoming available - a real cluster's deployment
 	// controller would do this, but the fake client doesn't ship one.
@@ -294,7 +294,7 @@ func TestReconcile_ReadyPhaseWhenAvailable(t *testing.T) {
 
 	// Second reconcile picks up the updated Deployment status and flips
 	// the CR phase to Ready.
-	reconcileN(t, r, c, key, 1)
+	reconcileN(t, r, key, 1)
 
 	got := &appsv1alpha1.OpenProjectMCP{}
 	if err := c.Get(ctx, key, got); err != nil {
@@ -323,8 +323,8 @@ func TestReconcile_IdempotentReapply(t *testing.T) {
 	ctx := context.Background()
 	scheme := newTestScheme(t)
 
-	cr := newCR("inst-e", "default")
-	secret := newAPIKeySecret("op-api-key", "default")
+	cr := newCR("inst-e")
+	secret := newAPIKeySecret("default")
 
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -337,7 +337,7 @@ func TestReconcile_IdempotentReapply(t *testing.T) {
 
 	// Three reconcile passes against an unchanged CR. None should error and
 	// only one Deployment should exist after the dust settles.
-	reconcileN(t, r, c, key, 3)
+	reconcileN(t, r, key, 3)
 
 	depList := &appsv1.DeploymentList{}
 	if err := c.List(ctx, depList, client.InNamespace(cr.Namespace)); err != nil {
