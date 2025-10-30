@@ -2,7 +2,7 @@
 replicaCount: 1
 
 image:
-  repository: gssgssteja/openproject-mcp-operator
+  repository: gssteja/openproject-mcp-operator
   pullPolicy: IfNotPresent
   # If unset, falls back to .Chart.AppVersion
   tag: ""

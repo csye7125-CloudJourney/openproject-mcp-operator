@@ -72,7 +72,7 @@ Chart values of note:
 
 | Key                     | Default                              |
 |-------------------------|--------------------------------------|
-| `image.repository`      | `gssgssteja/openproject-mcp-operator`   |
+| `image.repository`      | `gssteja/openproject-mcp-operator`   |
 | `image.tag`             | `""` (falls back to chart appVersion)|
 | `installCRDs`           | `true`                               |
 | `manager.leaderElect`   | `true`                               |
@@ -82,7 +82,7 @@ Chart values of note:
 
 ```bash
 make install      # apply CRD
-make deploy IMG=gssgssteja/openproject-mcp-operator:0.1.0
+make deploy IMG=gssteja/openproject-mcp-operator:0.1.0
 kubectl apply -f config/samples/apps_v1alpha1_openprojectmcp.yaml
 ```
 
@@ -128,4 +128,4 @@ VERSION                       # semver source, bumped manually
 ## Related repos
 
 - [openproject-mcp](https://github.com/gssteja/openproject-mcp) - the MCP server image this operator deploys
-- [openproject-mcp-manifests](https://github.com/gssteja/openproject-mcp-manifests) - GitOps target watched by ArgoCD (separate repo, Stream 5b)
+- [openproject-mcp-manifests](https://github.com/gssteja/openproject-mcp-manifests) - GitOps target watched by ArgoCD

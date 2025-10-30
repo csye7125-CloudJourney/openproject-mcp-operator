@@ -16,7 +16,7 @@ pipeline {
   }
 
   environment {
-    REPO     = 'gssgssteja/openproject-mcp-operator'
+    REPO     = 'gssteja/openproject-mcp-operator'
     DOCKERHUB = credentials('dockerhub-token')
   }
 
