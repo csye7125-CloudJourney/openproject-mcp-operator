@@ -31,7 +31,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
 FROM gcr.io/distroless/static:nonroot
 ARG VERSION=dev
 ARG REVISION=unknown
-ARG SOURCE=https://github.com/gssteja/openproject-mcp-operator
+ARG SOURCE=https://github.com/csye7125-CloudJourney/openproject-mcp-operator
 
 LABEL org.opencontainers.image.title="openproject-mcp-operator" \
       org.opencontainers.image.description="Kubernetes operator for the OpenProject MCP server" \

@@ -32,7 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
-	appsv1alpha1 "github.com/gssteja/openproject-mcp-operator/api/v1alpha1"
+	appsv1alpha1 "github.com/csye7125-CloudJourney/openproject-mcp-operator/api/v1alpha1"
 )
 
 // Phase constants describe the high-level state of an OpenProjectMCP CR.

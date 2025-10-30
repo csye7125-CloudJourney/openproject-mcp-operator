@@ -1,4 +1,4 @@
-module github.com/gssteja/openproject-mcp-operator
+module github.com/csye7125-CloudJourney/openproject-mcp-operator
 
 go 1.25.7
 

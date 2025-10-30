@@ -12,9 +12,9 @@ keywords:
   - openproject
   - mcp
   - csye7125
-home: https://github.com/gssteja/openproject-mcp-operator
+home: https://github.com/csye7125-CloudJourney/openproject-mcp-operator
 sources:
-  - https://github.com/gssteja/openproject-mcp-operator
+  - https://github.com/csye7125-CloudJourney/openproject-mcp-operator
 maintainers:
   - name: t3ja
     email: guduru.sr@northeastern.edu

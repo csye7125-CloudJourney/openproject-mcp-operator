@@ -28,7 +28,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/gssteja/openproject-mcp-operator/test/utils"
+	"github.com/csye7125-CloudJourney/openproject-mcp-operator/test/utils"
 )
 
 var (

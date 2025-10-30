@@ -7,7 +7,7 @@ domain: csye7125.cloud
 layout:
 - go.kubebuilder.io/v4
 projectName: openproject-mcp-operator
-repo: github.com/gssteja/openproject-mcp-operator
+repo: github.com/csye7125-CloudJourney/openproject-mcp-operator
 resources:
 - api:
     crdVersion: v1
@@ -16,6 +16,6 @@ resources:
   domain: csye7125.cloud
   group: apps
   kind: OpenProjectMCP
-  path: github.com/gssteja/openproject-mcp-operator/api/v1alpha1
+  path: github.com/csye7125-CloudJourney/openproject-mcp-operator/api/v1alpha1
   version: v1alpha1
 version: "3"
