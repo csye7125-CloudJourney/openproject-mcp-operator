@@ -44,9 +44,9 @@ func newTestScheme(t *testing.T) *runtime.Scheme {
 
 // newAPIKeySecret returns a Secret with the api-key field populated. Used to
 // satisfy the controller's secret precheck.
-func newAPIKeySecret(namespace string) *corev1.Secret {
+func newAPIKeySecret() *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "op-api-key", Namespace: namespace},
+		ObjectMeta: metav1.ObjectMeta{Name: "op-api-key", Namespace: "default"},
 		Data: map[string][]byte{
 			apiKeySecretField: []byte("test-token-abc123"),
 		},
@@ -72,7 +72,7 @@ func TestReconcile_NewCRCreatesChildren(t *testing.T) {
 	scheme := newTestScheme(t)
 
 	cr := newCR("inst-a")
-	secret := newAPIKeySecret("default")
+	secret := newAPIKeySecret()
 
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -164,7 +164,7 @@ func TestReconcile_SpecChangeUpdatesDeployment(t *testing.T) {
 	scheme := newTestScheme(t)
 
 	cr := newCR("inst-b")
-	secret := newAPIKeySecret("default")
+	secret := newAPIKeySecret()
 
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -265,7 +265,7 @@ func TestReconcile_ReadyPhaseWhenAvailable(t *testing.T) {
 
 	cr := newCR("inst-d")
 	cr.Spec.Replicas = 1
-	secret := newAPIKeySecret("default")
+	secret := newAPIKeySecret()
 
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -324,7 +324,7 @@ func TestReconcile_IdempotentReapply(t *testing.T) {
 	scheme := newTestScheme(t)
 
 	cr := newCR("inst-e")
-	secret := newAPIKeySecret("default")
+	secret := newAPIKeySecret()
 
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
